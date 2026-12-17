@@ -161,13 +161,13 @@ final class TimerStoreTests: XCTestCase {
 
     func testAutoTaskCreationFromDraftName() {
         let store = makeStore()
-        store.draftTaskName = "  Fix ADHD timer  "
+        store.draftTaskName = "  Write project notes  "
 
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
         store.start(now: t0)
 
         XCTAssertEqual(store.tasks.count, 1)
-        XCTAssertEqual(store.tasks.first?.title, "Fix ADHD timer")
+        XCTAssertEqual(store.tasks.first?.title, "Write project notes")
         XCTAssertEqual(store.selectedTaskId, store.tasks.first?.id)
         XCTAssertEqual(store.draftTaskName, "")
 
@@ -175,7 +175,7 @@ final class TimerStoreTests: XCTestCase {
 
         XCTAssertEqual(store.tasks.first?.completedIntervals, 1)
         XCTAssertEqual(store.tasks.first?.totalFocusedSeconds, 25 * 60)
-        XCTAssertEqual(store.sessions.first?.taskTitle, "Fix ADHD timer")
+        XCTAssertEqual(store.sessions.first?.taskTitle, "Write project notes")
     }
 
     func testGeneralTimerModePresetsScrubAndExtend() {
