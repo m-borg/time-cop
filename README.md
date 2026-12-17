@@ -22,7 +22,7 @@
 ## Installation
 
 ### From Releases
-1. Download `TimeCop-0.1.0-macOS.zip` from the [Releases](https://github.com/m-borg/time-cop/releases) page.
+1. Download the latest `TimeCop-*-macOS.zip` from the [Releases](https://github.com/m-borg/time-cop/releases) page.
 2. Unzip and move `TimeCop.app` to `/Applications`.
 3. Open `TimeCop.app` (on first launch, right-click → Open if prompted by macOS Gatekeeper since the app is ad-hoc signed).
 

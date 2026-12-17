@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct CircularTimerDial: View {
@@ -12,6 +13,7 @@ struct CircularTimerDial: View {
     @State private var isEditingTime = false
     @State private var isHoveringTime = false
     @State private var timeInputText = ""
+    @State private var editDismissMonitor: Any?
     @FocusState private var isTimeFieldFocused: Bool
 
     private var accent: Color {
@@ -188,34 +190,30 @@ struct CircularTimerDial: View {
                             .foregroundStyle(TimeCopTheme.textSecondary)
                     }
 
-                    // Editable Time Display
-                    if isEditingTime {
-                        TextField(store.formattedTime, text: $timeInputText)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 36, weight: .light))
-                            .monospacedDigit()
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(TimeCopTheme.textPrimary)
-                            .focused($isTimeFieldFocused)
-                            .frame(width: 138, height: 50)
-                            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .pointerStyle(.horizontalText)
-                            .onSubmit {
-                                commitEditedTime(startImmediately: true)
-                            }
-                            .onExitCommand {
-                                cancelEditingTime()
-                            }
-                            .onChange(of: isTimeFieldFocused) { _, focused in
-                                if !focused && isEditingTime {
+                    // Seamless inline borderless time display & editor (same 44pt font, zero box/jump)
+                    ZStack {
+                        if isEditingTime {
+                            TextField("", text: $timeInputText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 44, weight: .thin))
+                                .monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(accent)
+                                .tint(accent)
+                                .focused($isTimeFieldFocused)
+                                .pointerStyle(.horizontalText)
+                                .onSubmit {
                                     commitEditedTime(startImmediately: false)
                                 }
-                            }
-                            .padding(.top, 1)
-                    } else {
-                        Button {
-                            beginEditingTime()
-                        } label: {
+                                .onExitCommand {
+                                    cancelEditingTime()
+                                }
+                                .onChange(of: isTimeFieldFocused) { _, focused in
+                                    if !focused && isEditingTime {
+                                        commitEditedTime(startImmediately: false)
+                                    }
+                                }
+                        } else {
                             Text(store.formattedTime)
                                 .font(.system(size: 44, weight: .thin))
                                 .monospacedDigit()
@@ -227,35 +225,24 @@ struct CircularTimerDial: View {
                                     )
                                 )
                                 .contentTransition(.numericText())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 1)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(isHoveringTime ? Color.primary.opacity(0.08) : Color.clear)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .strokeBorder(
-                                                    isHoveringTime ? Color.white.opacity(0.18) : Color.clear,
-                                                    lineWidth: 0.6
-                                                )
-                                        )
-                                )
+                                .brightness(isHoveringTime ? 0.08 : 0.0)
                                 .animation(.easeOut(duration: 0.14), value: isHoveringTime)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    beginEditingTime()
+                                }
+                                .onHover { isHoveringTime = $0 }
+                                .pointerStyle(.horizontalText)
+                                .help("Click to edit time (e.g. 12, 12:30, 45s)")
                         }
-                        .buttonStyle(.plain)
-                        .onHover { isHoveringTime = $0 }
-                        .pointerStyle(.horizontalText)
-                        .help("Click to type custom time (e.g. 12, 12:30, 45s)")
-                        .padding(.top, 1)
                     }
+                    .frame(width: 158, height: 52)
+                    .padding(.top, 1)
 
                     Group {
                         if isEditingTime {
-                            Text("e.g. 12, 12:30, 45s · ↵ start")
-                                .foregroundStyle(accent.opacity(0.9))
-                        } else if isHoveringTime {
-                            Text("Click to edit time")
-                                .foregroundStyle(TimeCopTheme.textSecondary)
+                            Text("Press ↵ or click outside to save")
+                                .foregroundStyle(TimeCopTheme.textMuted)
                         } else if let endsAt = store.estimatedEndTimeString() {
                             Text(endsAt)
                                 .foregroundStyle(TimeCopTheme.textSecondary)
@@ -327,22 +314,34 @@ struct CircularTimerDial: View {
             .coordinateSpace(name: "dialSpace")
         }
         .frame(width: dialSize + 64, height: dialSize + 24)
+        .onDisappear {
+            if isEditingTime {
+                commitEditedTime(startImmediately: false)
+            }
+            removeEditDismissMonitor()
+        }
     }
 
     private func beginEditingTime() {
         if store.runState == .running {
             store.pause()
         }
-        timeInputText = ""
+        timeInputText = store.formattedTime
         isHoveringTime = false
         isEditingTime = true
+        installEditDismissMonitor()
         DispatchQueue.main.async {
             isTimeFieldFocused = true
+            DispatchQueue.main.async {
+                NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+            }
         }
     }
 
     private func commitEditedTime(startImmediately: Bool) {
+        guard isEditingTime else { return }
         let raw = timeInputText
+        removeEditDismissMonitor()
         isEditingTime = false
         isTimeFieldFocused = false
         timeInputText = ""
@@ -355,8 +354,28 @@ struct CircularTimerDial: View {
     }
 
     private func cancelEditingTime() {
+        removeEditDismissMonitor()
         isEditingTime = false
         isTimeFieldFocused = false
         timeInputText = ""
+    }
+
+    private func installEditDismissMonitor() {
+        removeEditDismissMonitor()
+        editDismissMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            if let hit = event.window?.contentView?.hitTest(event.locationInWindow),
+               hit is NSTextView || hit is NSTextField {
+                return event
+            }
+            commitEditedTime(startImmediately: false)
+            return event
+        }
+    }
+
+    private func removeEditDismissMonitor() {
+        if let editDismissMonitor {
+            NSEvent.removeMonitor(editDismissMonitor)
+            self.editDismissMonitor = nil
+        }
     }
 }
