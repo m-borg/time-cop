@@ -1,7 +1,5 @@
 # Time Cop
 
-An ultra-low-power native macOS menu bar Pomodoro and general countdown timer designed to help manage ADHD and procrastination, built with Swift, SwiftUI, AppKit, and macOS 26 **Liquid Glass**.
-
 ## Highlights
 
 - **Pomodoro & General Timer Modes**: Full Focus / Short Break / Long Break cycle with configurable intervals and daily goals (`Today X/10`), plus a flexible General Timer with quick anti-procrastination presets (`2m`, `5m`, `10m`, `15m`, `30m`, `45m`), `+1m`/`+5m` extensions, and draggable circular dial scrubbing.
