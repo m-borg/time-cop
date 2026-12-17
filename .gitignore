@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+TimeCop.app/
+*.DS_Store
+.iconset/
+AppIcon.iconset/
