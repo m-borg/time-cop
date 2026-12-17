@@ -26,6 +26,13 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 
+cp "${ROOT_DIR}/Sources/TimeCopCore/Resources/menubar-active.png" "${RESOURCES_DIR}/"
+cp "${ROOT_DIR}/Sources/TimeCopCore/Resources/menubar-inactive.png" "${RESOURCES_DIR}/"
+RESOURCE_BUNDLE="$(swift build -c release --show-bin-path)/TimeCop_TimeCopCore.bundle"
+if [[ -d "${RESOURCE_BUNDLE}" ]]; then
+    cp -R "${RESOURCE_BUNDLE}" "${RESOURCES_DIR}/"
+fi
+
 echo "Generating app icon..."
 swift "${ROOT_DIR}/scripts/generate-icon.swift" "${RESOURCES_DIR}/AppIcon.icns"
 

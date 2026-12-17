@@ -29,6 +29,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Capsule())
+                    .interactiveCursor(.link, hoverScale: 1.04)
 
                     Spacer()
 
@@ -89,8 +90,8 @@ struct SettingsView: View {
 
                     sectionHeader("SOUND & FOCUS AIDS")
                     VStack(spacing: 0) {
-                        HStack {
-                            Text("Completion sound")
+                        HStack(spacing: 6) {
+                            Text("Alarm sound")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(TimeCopTheme.textPrimary)
                             Spacer()
@@ -105,12 +106,37 @@ struct SettingsView: View {
                             .onChange(of: store.settings.soundName) { _, newSound in
                                 store.previewSound(newSound)
                             }
+
+                            Button("Test") {
+                                store.testAlarm()
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .buttonStyle(.glass)
+                            .controlSize(.mini)
+                            .pointerStyle(store.settings.soundName == "None" ? .default : .link)
+                            .disabled(store.settings.soundName == "None")
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
 
-                        Divider().overlay(TimeCopTheme.divider)
+                        if store.isSystemAudioMuted {
+                            HStack(spacing: 5) {
+                                Image(systemName: "speaker.slash.fill")
+                                    .font(.system(size: 10))
+                                Text("Mac output is muted — unmute to hear alarms")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                Spacer()
+                            }
+                            .foregroundStyle(TimeCopTheme.generalAmber)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 7)
+                        }
 
+                        Divider().overlay(TimeCopTheme.divider)
+                        toggleRow("Repeat alarm until dismissed", isOn: $store.settings.repeatAlarmUntilDismissed)
+                        Divider().overlay(TimeCopTheme.divider)
+                        toggleRow("Show floating completion banner", isOn: $store.settings.showCompletionBanner)
+                        Divider().overlay(TimeCopTheme.divider)
                         toggleRow("Gentle ticking sound", isOn: $store.settings.tickingEnabled)
                     }
                     .glassCardSurface(cornerRadius: 12)
@@ -128,6 +154,7 @@ struct SettingsView: View {
                     .font(.system(size: 11.5, weight: .medium))
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .pointerStyle(.link)
 
                     Spacer()
 
@@ -138,6 +165,7 @@ struct SettingsView: View {
                     .buttonStyle(.glassProminent)
                     .tint(accent)
                     .controlSize(.small)
+                    .pointerStyle(.link)
                 }
             }
             .padding(.horizontal, 14)
@@ -173,6 +201,7 @@ struct SettingsView: View {
                         .background(Circle().fill(Color.primary.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
+                .interactiveCursor(.link, hoverScale: 1.08, enabled: value.wrappedValue > range.lowerBound)
 
                 Text("\(value.wrappedValue) \(unit)")
                     .font(.system(size: 12, weight: .medium))
@@ -191,6 +220,7 @@ struct SettingsView: View {
                         .background(Circle().fill(Color.primary.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
+                .interactiveCursor(.link, hoverScale: 1.08, enabled: value.wrappedValue < range.upperBound)
             }
             .foregroundStyle(TimeCopTheme.textSecondary)
         }

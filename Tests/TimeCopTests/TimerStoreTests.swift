@@ -7,22 +7,45 @@ final class MockSoundNotifier: SoundNotifying {
         let title: String
         let body: String
         let soundName: String
+        let repeatUntilDismissed: Bool
     }
 
     var notifications: [NotificationEvent] = []
     var playedSounds: [String] = []
+    var playedAlarms: [(String, Bool)] = []
+    var stopAlarmCount: Int = 0
     var tickCount: Int = 0
+    var muted: Bool = false
 
-    func notifyCompletion(title: String, body: String, soundName: String) {
-        notifications.append(NotificationEvent(title: title, body: body, soundName: soundName))
+    func notifyCompletion(title: String, body: String, soundName: String, repeatUntilDismissed: Bool) {
+        notifications.append(
+            NotificationEvent(
+                title: title,
+                body: body,
+                soundName: soundName,
+                repeatUntilDismissed: repeatUntilDismissed
+            )
+        )
     }
 
     func playSound(named soundName: String) {
         playedSounds.append(soundName)
     }
 
+    func playAlarm(named soundName: String, repeatUntilDismissed: Bool) {
+        playedAlarms.append((soundName, repeatUntilDismissed))
+    }
+
+    func stopAlarm() {
+        stopAlarmCount += 1
+    }
+
     func playTick() {
         tickCount += 1
+    }
+
+    func isSystemAudioMuted() -> Bool {
+        muted
     }
 }
 
@@ -273,5 +296,85 @@ final class TimerStoreTests: XCTestCase {
         XCTAssertEqual(decoded.focusMinutes, 30)
         XCTAssertEqual(decoded.menuBarTimeFormat, .iconOnly)
         XCTAssertFalse(decoded.showTimeInMenuBar)
+        XCTAssertTrue(decoded.showCompletionBanner)
+        XCTAssertFalse(decoded.repeatAlarmUntilDismissed)
+    }
+
+    func testCompletionAlertAndAlarmStopOnDismissOrStart() {
+        let store = makeStore()
+        notifier.muted = true
+        store.settings.repeatAlarmUntilDismissed = true
+
+        var emittedAlerts: [CompletionAlert?] = []
+        store.onCompletionAlert = { emittedAlerts.append($0) }
+
+        let t0 = Date().addingTimeInterval(100)
+        store.start(now: t0)
+        store.tick(now: t0.addingTimeInterval(TimeInterval(25 * 60)))
+
+        XCTAssertEqual(notifier.notifications.count, 1)
+        XCTAssertEqual(notifier.notifications.first?.soundName, "Alarm Beep")
+        XCTAssertEqual(notifier.notifications.first?.repeatUntilDismissed, true)
+        XCTAssertEqual(store.activeCompletionAlert?.title, "Focus Complete!")
+        XCTAssertEqual(store.activeCompletionAlert?.isSystemAudioMuted, true)
+        XCTAssertEqual(emittedAlerts.count, 1)
+
+        store.dismissCompletionAlert()
+        XCTAssertNil(store.activeCompletionAlert)
+        XCTAssertGreaterThanOrEqual(notifier.stopAlarmCount, 1)
+        XCTAssertEqual(emittedAlerts.count, 2)
+        XCTAssertNil(emittedAlerts.last ?? nil)
+    }
+
+    func testSynthesizedAlarmWavDataIsValid() {
+        for preset in ["Alarm Beep", "Loud Chime", "Sonar Pulse"] {
+            let wav = NotificationSoundService.makeSynthesizedWAV(for: preset)
+            XCTAssertNotNil(wav, "Expected WAV data for \(preset)")
+            if let wav {
+                XCTAssertGreaterThan(wav.count, 10_000)
+                XCTAssertEqual(String(data: wav.prefix(4), encoding: .ascii), "RIFF")
+                XCTAssertEqual(String(data: wav.subdata(in: 8..<12), encoding: .ascii), "WAVE")
+            }
+        }
+        XCTAssertNil(NotificationSoundService.makeSynthesizedWAV(for: "Glass"))
+    }
+
+    func testIdleMenuBarHidesTimeText() {
+        let store = makeStore()
+        XCTAssertEqual(store.runState, .idle)
+        XCTAssertEqual(store.liveMenuBarTitle(), "")
+
+        let t0 = Date().addingTimeInterval(100)
+        store.start(now: t0)
+        XCTAssertEqual(store.liveMenuBarTitle(now: t0), "25:00 ")
+
+        store.pause(now: t0.addingTimeInterval(30))
+        XCTAssertEqual(store.liveMenuBarTitle(now: t0.addingTimeInterval(30)), "24:30 ")
+
+        store.reset()
+        XCTAssertEqual(store.runState, .idle)
+        XCTAssertEqual(store.liveMenuBarTitle(), "")
+    }
+
+    func testCustomDurationParsingAndStart() {
+        XCTAssertEqual(TimerStore.parseDurationInput("12"), 12 * 60)
+        XCTAssertEqual(TimerStore.parseDurationInput("1.5"), 90)
+        XCTAssertEqual(TimerStore.parseDurationInput("12:30"), 12 * 60 + 30)
+        XCTAssertEqual(TimerStore.parseDurationInput("0:45"), 45)
+        XCTAssertEqual(TimerStore.parseDurationInput("1:15:00"), 4500)
+        XCTAssertEqual(TimerStore.parseDurationInput("45s"), 45)
+        XCTAssertEqual(TimerStore.parseDurationInput("1h 30m"), 5400)
+        XCTAssertEqual(TimerStore.parseDurationInput("2m 15s"), 135)
+        XCTAssertNil(TimerStore.parseDurationInput(""))
+        XCTAssertNil(TimerStore.parseDurationInput("0"))
+        XCTAssertNil(TimerStore.parseDurationInput("abc"))
+
+        let store = makeStore()
+        let t0 = Date().addingTimeInterval(100)
+        store.setCustomDuration(seconds: 17 * 60 + 30, startImmediately: true, now: t0)
+        XCTAssertEqual(store.runState, .running)
+        XCTAssertEqual(store.totalDurationSeconds, 17 * 60 + 30)
+        XCTAssertEqual(store.remainingSeconds, 17 * 60 + 30)
+        XCTAssertEqual(store.formattedTime, "17:30")
     }
 }

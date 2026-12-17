@@ -2,6 +2,31 @@ import AppKit
 import Foundation
 import Observation
 
+public struct CompletionAlert: Equatable, Sendable {
+    public let title: String
+    public let body: String
+    public let primaryActionTitle: String
+    public let isSystemAudioMuted: Bool
+    public let mode: TimerMode
+    public let phase: PomodoroPhase
+
+    public init(
+        title: String,
+        body: String,
+        primaryActionTitle: String,
+        isSystemAudioMuted: Bool,
+        mode: TimerMode,
+        phase: PomodoroPhase
+    ) {
+        self.title = title
+        self.body = body
+        self.primaryActionTitle = primaryActionTitle
+        self.isSystemAudioMuted = isSystemAudioMuted
+        self.mode = mode
+        self.phase = phase
+    }
+}
+
 @MainActor
 @Observable
 public final class TimerStore {
@@ -32,11 +57,13 @@ public final class TimerStore {
     public var draftTaskName: String
     public var sessions: [FocusSessionRecord]
     public var activeTab: PopoverTab = .timer
+    public var activeCompletionAlert: CompletionAlert?
     public var isPinned: Bool = false {
         didSet { onStateChange?() }
     }
 
     @ObservationIgnored public var onStateChange: (() -> Void)?
+    @ObservationIgnored public var onCompletionAlert: ((CompletionAlert?) -> Void)?
 
     private final class ResourceHandles: @unchecked Sendable {
         var timer: Timer?
@@ -176,7 +203,74 @@ public final class TimerStore {
         return min(1.0, max(0.0, Double(liveRemainingSeconds(now: now)) / Double(totalDurationSeconds)))
     }
 
+    public static func parseDurationInput(_ raw: String) -> Int? {
+        let trimmed = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: ",", with: ".")
+        guard !trimmed.isEmpty else { return nil }
+
+        // Colon formats: MM:SS or H:MM:SS
+        if trimmed.contains(":") {
+            let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 2 || parts.count == 3 else { return nil }
+            let nums = parts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard nums.count == parts.count, nums.allSatisfy({ $0 >= 0 }) else { return nil }
+            let total: Int
+            if nums.count == 2 {
+                total = nums[0] * 60 + nums[1]
+            } else {
+                total = nums[0] * 3600 + nums[1] * 60 + nums[2]
+            }
+            guard total > 0 else { return nil }
+            return min(12 * 3600, total)
+        }
+
+        // Plain numeric value -> minutes (supports integers and decimals like "1.5" = 90s)
+        if let plainMinutes = Double(trimmed) {
+            let total = Int(round(plainMinutes * 60.0))
+            guard total > 0 else { return nil }
+            return min(12 * 3600, total)
+        }
+
+        // Unit formats like "45s", "15m", "1h30m", "2m 30s"
+        let pattern = #"(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(trimmed.startIndex..., in: trimmed)
+        let matches = regex.matches(in: trimmed, range: range)
+        guard !matches.isEmpty else { return nil }
+
+        // Verify no stray garbage characters outside matched unit tokens and whitespace
+        var coveredLength = 0
+        var totalSeconds = 0.0
+        for match in matches {
+            coveredLength += match.range.length
+            guard let valRange = Range(match.range(at: 1), in: trimmed),
+                  let unitRange = Range(match.range(at: 2), in: trimmed),
+                  let val = Double(trimmed[valRange]) else { continue }
+            let unit = trimmed[unitRange]
+            if unit.hasPrefix("h") {
+                totalSeconds += val * 3600.0
+            } else if unit.hasPrefix("m") {
+                totalSeconds += val * 60.0
+            } else {
+                totalSeconds += val
+            }
+        }
+        let nonWhitespaceCount = trimmed.filter { !$0.isWhitespace }.count
+        let matchedNonWhitespace = matches.reduce(0) { acc, m in
+            guard let r = Range(m.range, in: trimmed) else { return acc }
+            return acc + trimmed[r].filter { !$0.isWhitespace }.count
+        }
+        guard matchedNonWhitespace == nonWhitespaceCount, coveredLength > 0 else { return nil }
+
+        let rounded = Int(round(totalSeconds))
+        guard rounded > 0 else { return nil }
+        return min(12 * 3600, rounded)
+    }
+
     public func liveMenuBarTitle(now: Date = Date()) -> String {
+        guard runState != .idle else { return "" }
         switch settings.menuBarTimeFormat {
         case .iconOnly:
             return ""
@@ -218,8 +312,12 @@ public final class TimerStore {
         }
     }
 
-    public func start(now: Date = Date()) {
+    public func start(now: Date = Date(), clearAlert: Bool = true) {
         guard runState != .running else { return }
+
+        if clearAlert {
+            dismissCompletionAlert()
+        }
 
         if remainingSeconds <= 0 {
             syncIdleDurationToCurrentMode()
@@ -240,6 +338,7 @@ public final class TimerStore {
 
     public func pause(now: Date = Date()) {
         guard runState == .running else { return }
+        dismissCompletionAlert()
         remainingSeconds = liveRemainingSeconds(now: now)
         self.targetEndDate = nil
         self.lastTickSoundSecond = nil
@@ -250,6 +349,7 @@ public final class TimerStore {
     }
 
     public func reset() {
+        dismissCompletionAlert()
         stopTimerLoop()
         targetEndDate = nil
         lastTickSoundSecond = nil
@@ -301,6 +401,7 @@ public final class TimerStore {
 
     public func setGeneralPreset(minutes: Int) {
         let clamped = min(120, max(1, minutes))
+        dismissCompletionAlert()
         stopTimerLoop()
         targetEndDate = nil
         lastTickSoundSecond = nil
@@ -311,6 +412,26 @@ public final class TimerStore {
         remainingSeconds = clamped * 60
         persist()
         onStateChange?()
+    }
+
+    public func setCustomDuration(seconds: Int, startImmediately: Bool = false, now: Date = Date()) {
+        let clamped = max(1, min(12 * 3600, seconds))
+        dismissCompletionAlert()
+        stopTimerLoop()
+        targetEndDate = nil
+        lastTickSoundSecond = nil
+        runState = .idle
+        totalDurationSeconds = clamped
+        remainingSeconds = clamped
+        if mode == .general, clamped % 60 == 0, (1...120).contains(clamped / 60) {
+            settings.generalTimerMinutes = clamped / 60
+        }
+        if startImmediately {
+            start(now: now)
+        } else {
+            persist()
+            onStateChange?()
+        }
     }
 
     public func switchMode(_ newMode: TimerMode) {
@@ -470,6 +591,22 @@ public final class TimerStore {
         notifier.playSound(named: soundName)
     }
 
+    public func testAlarm() {
+        notifier.playAlarm(named: settings.soundName, repeatUntilDismissed: false)
+    }
+
+    public var isSystemAudioMuted: Bool {
+        notifier.isSystemAudioMuted()
+    }
+
+    public func dismissCompletionAlert() {
+        notifier.stopAlarm()
+        if activeCompletionAlert != nil {
+            activeCompletionAlert = nil
+            onCompletionAlert?(nil)
+        }
+    }
+
     // MARK: - Private Helpers
 
     private func completeCurrentInterval(now: Date) {
@@ -478,6 +615,10 @@ public final class TimerStore {
         runState = .idle
 
         let elapsed = max(60, totalDurationSeconds)
+        let muted = notifier.isSystemAudioMuted()
+        let title: String
+        let body: String
+        let primaryAction: String
 
         switch mode {
         case .pomodoro:
@@ -485,34 +626,41 @@ public final class TimerStore {
                 recordCompletedSession(at: now, durationSeconds: elapsed, mode: .pomodoro)
                 advancePomodoroPhase(incrementCycle: true)
 
+                title = "Focus Complete!"
                 if pomodoroPhase == .longBreak {
-                    notifier.notifyCompletion(
-                        title: "Focus Complete!",
-                        body: "Awesome streak! Time for a long break.",
-                        soundName: settings.soundName
-                    )
+                    body = "Awesome streak! Time for a long break."
+                    primaryAction = "Start Long Break"
                 } else {
-                    notifier.notifyCompletion(
-                        title: "Focus Complete!",
-                        body: "Nice work! Take a short break.",
-                        soundName: settings.soundName
-                    )
+                    body = "Nice work! Take a short break."
+                    primaryAction = "Start Break"
                 }
+
+                notifier.notifyCompletion(
+                    title: title,
+                    body: body,
+                    soundName: settings.soundName,
+                    repeatUntilDismissed: settings.repeatAlarmUntilDismissed
+                )
 
                 syncIdleDurationToCurrentMode()
                 if settings.autoStartBreaks {
-                    start(now: now)
+                    start(now: now, clearAlert: false)
                 }
             } else {
                 pomodoroPhase = .focus
+                title = "Break Finished"
+                body = "Ready for the next focus session?"
+                primaryAction = "Start Focus"
+
                 notifier.notifyCompletion(
-                    title: "Break Finished",
-                    body: "Ready for the next focus session?",
-                    soundName: settings.soundName
+                    title: title,
+                    body: body,
+                    soundName: settings.soundName,
+                    repeatUntilDismissed: settings.repeatAlarmUntilDismissed
                 )
                 syncIdleDurationToCurrentMode()
                 if settings.autoStartFocus {
-                    start(now: now)
+                    start(now: now, clearAlert: false)
                 }
             }
 
@@ -520,12 +668,28 @@ public final class TimerStore {
             let taskTitle = activeTaskTitle
             recordCompletedSession(at: now, durationSeconds: elapsed, mode: .general)
             syncIdleDurationToCurrentMode()
-            let body = taskTitle.map { "Completed timer for \($0)" } ?? "Your timer has finished."
+            title = "Timer Finished!"
+            body = taskTitle.map { "Completed timer for \($0)" } ?? "Your timer has finished."
+            primaryAction = "Start Again"
             notifier.notifyCompletion(
-                title: "Timer Finished!",
+                title: title,
                 body: body,
-                soundName: settings.soundName
+                soundName: settings.soundName,
+                repeatUntilDismissed: settings.repeatAlarmUntilDismissed
             )
+        }
+
+        if settings.showCompletionBanner {
+            let alert = CompletionAlert(
+                title: title,
+                body: body,
+                primaryActionTitle: primaryAction,
+                isSystemAudioMuted: muted,
+                mode: mode,
+                phase: pomodoroPhase
+            )
+            activeCompletionAlert = alert
+            onCompletionAlert?(alert)
         }
 
         persist()
@@ -618,20 +782,15 @@ public final class TimerStore {
             let frac = exactRemaining - floor(exactRemaining)
             delay = max(0.02, (frac > 0.005 ? frac : 1.0) + 0.005)
             tolerance = isPopoverVisible ? 0.03 : 0.15
-        } else {
+        } else if settings.menuBarTimeFormat == .minutesOnly {
             let remMod60 = exactRemaining.truncatingRemainder(dividingBy: 60.0)
             let toNextMinute = (remMod60 > 0.01 ? remMod60 : 60.0) + 0.02
-
-            let stepDuration = max(5.0, Double(totalDurationSeconds) / 24.0)
-            let remStep = exactRemaining.truncatingRemainder(dividingBy: stepDuration)
-            let toNextStep = (remStep > 0.01 ? remStep : stepDuration) + 0.02
-
-            let nextVisualWake = settings.menuBarTimeFormat == .minutesOnly
-                ? min(toNextMinute, toNextStep)
-                : toNextStep
-
-            delay = min(exactRemaining + 0.01, max(1.0, nextVisualWake))
+            delay = min(exactRemaining + 0.01, max(1.0, toNextMinute))
             tolerance = delay >= exactRemaining ? 0.05 : min(1.0, delay * 0.15)
+        } else {
+            // Icon-only mode with popover closed: sleep all the way until completion!
+            delay = exactRemaining + 0.01
+            tolerance = 0.05
         }
 
         let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in

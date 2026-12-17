@@ -79,4 +79,31 @@ extension View {
                     )
             )
     }
+
+    func interactiveCursor(
+        _ style: PointerStyle = .link,
+        hoverScale: CGFloat = 1.04,
+        enabled: Bool = true
+    ) -> some View {
+        modifier(InteractiveCursorModifier(style: style, hoverScale: hoverScale, enabled: enabled))
+    }
+}
+
+private struct InteractiveCursorModifier: ViewModifier {
+    let style: PointerStyle
+    let hoverScale: CGFloat
+    let enabled: Bool
+
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(enabled && isHovered ? hoverScale : 1.0)
+            .brightness(enabled && isHovered ? 0.05 : 0.0)
+            .animation(.easeOut(duration: 0.14), value: isHovered)
+            .onHover { hovering in
+                isHovered = hovering
+            }
+            .pointerStyle(enabled ? style : .default)
+    }
 }

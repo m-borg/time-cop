@@ -2,9 +2,11 @@ import SwiftUI
 
 public struct PopoverRootView: View {
     @Bindable var store: TimerStore
+    let isFloatingWindow: Bool
 
-    public init(store: TimerStore) {
+    public init(store: TimerStore, isFloatingWindow: Bool = false) {
         self.store = store
+        self.isFloatingWindow = isFloatingWindow
     }
 
     private var accent: Color {
@@ -26,7 +28,7 @@ public struct PopoverRootView: View {
 
             switch store.activeTab {
             case .timer:
-                TimerView(store: store)
+                TimerView(store: store, isFloatingWindow: isFloatingWindow)
                     .transition(.opacity)
             case .tasks:
                 TasksView(store: store)

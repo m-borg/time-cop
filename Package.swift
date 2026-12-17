@@ -19,7 +19,10 @@ let package = Package(
     targets: [
         .target(
             name: "TimeCopCore",
-            path: "Sources/TimeCopCore"
+            path: "Sources/TimeCopCore",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .executableTarget(
             name: "TimeCop",

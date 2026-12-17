@@ -2,6 +2,12 @@ import SwiftUI
 
 struct TimerView: View {
     @Bindable var store: TimerStore
+    let isFloatingWindow: Bool
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.dismiss) private var dismiss
+
     @State private var showTodayMinutes = false
     @FocusState private var isTaskFieldFocused: Bool
 
@@ -66,6 +72,7 @@ struct TimerView: View {
                                     namespace: modeNamespace
                                 )
                             )
+                            .interactiveCursor(.link, hoverScale: 1.03)
                         }
                     }
                     .padding(3)
@@ -74,22 +81,26 @@ struct TimerView: View {
                     Spacer()
 
                     Button {
-                        withAnimation(.bouncy(duration: 0.25)) {
-                            store.isPinned.toggle()
+                        if isFloatingWindow {
+                            dismissWindow(id: "floating-timer")
+                        } else {
+                            openWindow(id: "floating-timer")
+                            dismiss()
                         }
                     } label: {
-                        Image(systemName: store.isPinned ? "pin.fill" : "pin")
+                        Image(systemName: isFloatingWindow ? "pin.fill" : "pin")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(store.isPinned ? accent : TimeCopTheme.textSecondary)
+                            .foregroundStyle(isFloatingWindow ? accent : TimeCopTheme.textSecondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        store.isPinned ? .regular.tint(accent.opacity(0.32)).interactive() : .clear.interactive(),
+                        isFloatingWindow ? .regular.tint(accent.opacity(0.32)).interactive() : .clear.interactive(),
                         in: Circle()
                     )
-                    .help(store.isPinned ? "Unpin popover" : "Pin popover open")
+                    .interactiveCursor(.link, hoverScale: 1.07)
+                    .help(isFloatingWindow ? "Close floating timer" : "Pop out floating timer")
                 }
             }
             .padding(.horizontal, 14)
@@ -124,6 +135,7 @@ struct TimerView: View {
                             .foregroundStyle(TimeCopTheme.textSecondary)
                     }
                     .buttonStyle(.plain)
+                    .interactiveCursor(.link, hoverScale: 1.1)
                     .help("Clear selected task")
                 } else {
                     Color.clear.frame(width: 12, height: 12)
@@ -132,6 +144,7 @@ struct TimerView: View {
             .padding(.horizontal, 12)
             .frame(height: 34)
             .glassEffect(.clear.interactive(), in: Capsule())
+            .pointerStyle(.horizontalText)
             .padding(.horizontal, 22)
             .padding(.top, 11)
 
@@ -168,6 +181,7 @@ struct TimerView: View {
                                         namespace: chipNamespace
                                     )
                                 )
+                                .interactiveCursor(.link, hoverScale: 1.05)
                             }
                         }
                     } else if store.runState != .idle {
@@ -184,6 +198,7 @@ struct TimerView: View {
                             }
                             .buttonStyle(.plain)
                             .glassEffect(.clear.interactive(), in: Capsule())
+                            .interactiveCursor(.link, hoverScale: 1.05)
                             .help("Extend current interval by 1 minute")
 
                             Button {
@@ -198,6 +213,7 @@ struct TimerView: View {
                             }
                             .buttonStyle(.plain)
                             .glassEffect(.regular.tint(accent.opacity(0.24)).interactive(), in: Capsule())
+                            .interactiveCursor(.link, hoverScale: 1.05)
                             .help("Extend current interval by 5 minutes")
                         }
                     } else {
@@ -225,6 +241,7 @@ struct TimerView: View {
                                         namespace: chipNamespace
                                     )
                                 )
+                                .interactiveCursor(.link, hoverScale: 1.05)
                             }
                         }
                     }
@@ -259,6 +276,7 @@ struct TimerView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
+                    .interactiveCursor(.link, hoverScale: 1.07)
                     .help("Tasks")
 
                     Spacer()
@@ -294,6 +312,7 @@ struct TimerView: View {
                             : (todayCount > 0 ? .regular.tint(accent.opacity(0.14)).interactive() : .regular.interactive()),
                         in: Capsule()
                     )
+                    .interactiveCursor(.link, hoverScale: 1.04)
                     .help("Click to toggle focused minutes")
 
                     Spacer()
@@ -309,6 +328,7 @@ struct TimerView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
+                    .interactiveCursor(.link, hoverScale: 1.07)
                     .help("Settings")
                 }
             }

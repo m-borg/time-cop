@@ -31,6 +31,7 @@ struct TasksView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Capsule())
+                    .interactiveCursor(.link, hoverScale: 1.04)
 
                     Spacer()
 
@@ -50,6 +51,7 @@ struct TasksView: View {
                         .frame(height: 28)
                         .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: Capsule())
+                        .interactiveCursor(.link, hoverScale: 1.04)
                     } else {
                         Color.clear.frame(width: 64, height: 28)
                     }
@@ -76,6 +78,7 @@ struct TasksView: View {
                             .frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
+                    .interactiveCursor(.link, hoverScale: 1.1)
 
                     Text("\(estimatedIntervals)")
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
@@ -91,6 +94,7 @@ struct TasksView: View {
                             .frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
+                    .interactiveCursor(.link, hoverScale: 1.1)
                 }
                 .foregroundStyle(TimeCopTheme.textSecondary)
                 .padding(.horizontal, 7)
@@ -98,6 +102,7 @@ struct TasksView: View {
                 .background(Capsule().fill(Color.primary.opacity(0.08)))
                 .help("Estimated focus intervals")
 
+                let canSubmit = !newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty
                 Button(action: submitNewTask) {
                     Image(systemName: "plus")
                         .font(.system(size: 11.5, weight: .bold))
@@ -105,7 +110,8 @@ struct TasksView: View {
                 .buttonStyle(.glassProminent)
                 .tint(accent)
                 .controlSize(.small)
-                .disabled(newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                .pointerStyle(canSubmit ? .link : .default)
+                .disabled(!canSubmit)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -157,6 +163,7 @@ struct TasksView: View {
                     .foregroundStyle(task.isCompleted ? TimeCopTheme.shortBreakMint : TimeCopTheme.textSecondary)
             }
             .buttonStyle(.plain)
+            .interactiveCursor(.link, hoverScale: 1.1)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.title)
@@ -193,6 +200,7 @@ struct TasksView: View {
                         .foregroundStyle(isSelected ? accent : TimeCopTheme.textSecondary)
                 }
                 .buttonStyle(.plain)
+                .interactiveCursor(.link, hoverScale: 1.1)
                 .help("Focus on this task")
             }
 
@@ -205,6 +213,7 @@ struct TasksView: View {
                         .foregroundStyle(TimeCopTheme.textMuted)
                 }
                 .buttonStyle(.plain)
+                .interactiveCursor(.link, hoverScale: 1.1)
                 .help("Delete task")
             }
         }
@@ -212,6 +221,7 @@ struct TasksView: View {
         .padding(.vertical, 8.5)
         .glassCardSurface(cornerRadius: 12, isHighlighted: isSelected, accent: accent)
         .contentShape(Rectangle())
+        .pointerStyle(.link)
         .onTapGesture {
             store.selectTask(isSelected ? nil : task.id)
         }

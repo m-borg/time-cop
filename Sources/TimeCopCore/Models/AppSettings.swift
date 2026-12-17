@@ -16,7 +16,8 @@ public enum MenuBarTimeFormat: String, Codable, CaseIterable, Sendable {
 
 public struct AppSettings: Codable, Equatable, Sendable {
     public static let availableSounds: [String] = [
-        "Glass", "Hero", "Ping", "Purr", "Bottle", "Submarine", "Tink", "None"
+        "Alarm Beep", "Loud Chime", "Sonar Pulse",
+        "Hero", "Glass", "Ping", "Submarine", "Bottle", "Purr", "Tink", "None"
     ]
 
     public var focusMinutes: Int
@@ -29,6 +30,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var autoStartFocus: Bool
     public var menuBarTimeFormat: MenuBarTimeFormat
     public var soundName: String
+    public var repeatAlarmUntilDismissed: Bool
+    public var showCompletionBanner: Bool
     public var tickingEnabled: Bool
 
     public var showTimeInMenuBar: Bool {
@@ -46,7 +49,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         autoStartBreaks: Bool = false,
         autoStartFocus: Bool = false,
         menuBarTimeFormat: MenuBarTimeFormat = .minutesAndSeconds,
-        soundName: String = "Glass",
+        soundName: String = "Alarm Beep",
+        repeatAlarmUntilDismissed: Bool = false,
+        showCompletionBanner: Bool = true,
         tickingEnabled: Bool = false
     ) {
         self.focusMinutes = min(120, max(1, focusMinutes))
@@ -59,6 +64,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.autoStartFocus = autoStartFocus
         self.menuBarTimeFormat = menuBarTimeFormat
         self.soundName = soundName
+        self.repeatAlarmUntilDismissed = repeatAlarmUntilDismissed
+        self.showCompletionBanner = showCompletionBanner
         self.tickingEnabled = tickingEnabled
     }
 
@@ -74,6 +81,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case menuBarTimeFormat
         case showTimeInMenuBar
         case soundName
+        case repeatAlarmUntilDismissed
+        case showCompletionBanner
         case tickingEnabled
     }
 
@@ -90,7 +99,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let legacyShowTime = try c.decodeIfPresent(Bool.self, forKey: .showTimeInMenuBar)
         let format = try c.decodeIfPresent(MenuBarTimeFormat.self, forKey: .menuBarTimeFormat)
             ?? (legacyShowTime == false ? .iconOnly : .minutesAndSeconds)
-        let sound = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Glass"
+        let sound = try c.decodeIfPresent(String.self, forKey: .soundName) ?? "Alarm Beep"
+        let repeatAlarm = try c.decodeIfPresent(Bool.self, forKey: .repeatAlarmUntilDismissed) ?? false
+        let showBanner = try c.decodeIfPresent(Bool.self, forKey: .showCompletionBanner) ?? true
         let ticking = try c.decodeIfPresent(Bool.self, forKey: .tickingEnabled) ?? false
 
         self.init(
@@ -104,6 +115,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             autoStartFocus: autoFocus,
             menuBarTimeFormat: format,
             soundName: sound,
+            repeatAlarmUntilDismissed: repeatAlarm,
+            showCompletionBanner: showBanner,
             tickingEnabled: ticking
         )
     }
@@ -121,6 +134,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try c.encode(menuBarTimeFormat, forKey: .menuBarTimeFormat)
         try c.encode(showTimeInMenuBar, forKey: .showTimeInMenuBar)
         try c.encode(soundName, forKey: .soundName)
+        try c.encode(repeatAlarmUntilDismissed, forKey: .repeatAlarmUntilDismissed)
+        try c.encode(showCompletionBanner, forKey: .showCompletionBanner)
         try c.encode(tickingEnabled, forKey: .tickingEnabled)
     }
 }
